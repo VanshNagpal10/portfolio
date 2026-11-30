@@ -8,9 +8,8 @@ import {
   dispatchPlayPauseClickEvent,
   dispatchForwardScrollEvent,
   dispatchBackwardScrollEvent,
-  dispatchKeyboardEvent,
 } from "@/utils/events";
-import { playClickTick, playConfirmChime } from "@/utils/audio";
+import { ensureAudioUnlocked, playClickTick, playConfirmChime } from "@/utils/audio";
 import { useAudio } from "@/context/AudioContext";
 
 const HudWrapper = styled.div`
@@ -102,15 +101,13 @@ export default function TactileControlHUD() {
   };
 
   const handleScrollUp = () => {
-    playClickTick();
+    ensureAudioUnlocked();
     dispatchBackwardScrollEvent();
-    dispatchKeyboardEvent("ArrowUp");
   };
 
   const handleScrollDown = () => {
-    playClickTick();
+    ensureAudioUnlocked();
     dispatchForwardScrollEvent();
-    dispatchKeyboardEvent("ArrowDown");
   };
 
   return (

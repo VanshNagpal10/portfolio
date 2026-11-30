@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useDebouncedCallback } from "use-debounce";
 
 import { SelectableListOption } from "@/components";
@@ -7,6 +7,7 @@ import useHapticFeedback from "@/hooks/useHapticFeedback";
 import { IpodEvent, ScrollEventDetail } from "@/utils/events";
 import { VELOCITY_SKIP_THRESHOLDS } from "@/components/ClickWheel/constants";
 import useEventListener from "@/hooks/utils/useEventListener";
+import { playWheelClick } from "@/utils/audio";
 import useViewContext from "./useViewContext";
 
 const getSkipCount = (event: Event): number => {
@@ -50,6 +51,8 @@ const useScrollHandler = (
   const { triggerHaptics } = useHapticFeedback();
   const { viewStack, setPreview } = useViewContext();
   const [index, setIndex] = useState(getInitIndex(options, selectedOption));
+  const prevIndexRef = useRef(index);
+  const lastVelocityRef = useRef(1);
   const isActive = viewStack[viewStack.length - 1].id === id;
 
   const updatePreview = useCallback(
@@ -63,13 +66,19 @@ const useScrollHandler = (
     [isActive, options, setPreview]
   );
 
-  const debouncedUpdatePreview = useDebouncedCallback(updatePreview, 750);
+  const debouncedUpdatePreview = useDebouncedCallback(updatePreview, 150);
 
   const handleForwardScroll = useCallback(
     (event: Event) => {
       if (isActive) {
         triggerHaptics(true);
       }
+
+      const velocity =
+        event instanceof CustomEvent
+          ? (event as CustomEvent<ScrollEventDetail>).detail?.velocity ?? 1
+          : 1;
+      lastVelocityRef.current = velocity;
 
       const skip = getSkipCount(event);
 
@@ -103,6 +112,12 @@ const useScrollHandler = (
         triggerHaptics(true);
       }
 
+      const velocity =
+        event instanceof CustomEvent
+          ? (event as CustomEvent<ScrollEventDetail>).detail?.velocity ?? 1
+          : 1;
+      lastVelocityRef.current = velocity;
+
       const skip = getSkipCount(event);
 
       setIndex((prevIndex) => {
@@ -117,6 +132,16 @@ const useScrollHandler = (
     },
     [debouncedUpdatePreview, isActive, triggerHaptics]
   );
+
+  // Play one authentic mechanical piezo click whenever the active menu row steps
+  useEffect(() => {
+    if (prevIndexRef.current !== index) {
+      prevIndexRef.current = index;
+      if (isActive) {
+        playWheelClick(lastVelocityRef.current);
+      }
+    }
+  }, [index, isActive]);
 
   useEffect(() => {
     if (options.length && index > options.length - 1) {
