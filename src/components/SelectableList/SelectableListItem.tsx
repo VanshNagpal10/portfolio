@@ -14,6 +14,8 @@ const Label = styled.h3`
   margin: 0;
   padding: ${Unit.XXS};
   font-size: 14px;
+  font-weight: 600;
+  color: #0b0c0e;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;

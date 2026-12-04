@@ -27,6 +27,8 @@ const PlayTriangle = styled.span`
 const Text = styled.h3`
   margin: 0;
   font-size: 13px;
+  font-weight: 700;
+  color: #0b0c0e;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;

@@ -138,11 +138,12 @@ const CompactDisc = styled.div`
 const TrackCaption = styled.p`
   margin: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 9.5px;
-  font-weight: 600;
-  color: #4b5563;
-  letter-spacing: 0.05em;
+  font-size: 8.5px;
+  font-weight: 700;
+  color: #0b0c0e;
+  letter-spacing: 0.04em;
   text-transform: uppercase;
+  white-space: nowrap;
 `;
 
 const ProjectsPreview = () => (
