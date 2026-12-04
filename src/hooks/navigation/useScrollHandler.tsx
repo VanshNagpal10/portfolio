@@ -141,7 +141,12 @@ const useScrollHandler = (
         playWheelClick(lastVelocityRef.current);
       }
     }
-  }, [index, isActive]);
+    if (isActive && typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("ipodselection", { detail: { viewId: id, index } })
+      );
+    }
+  }, [index, isActive, id]);
 
   useEffect(() => {
     if (options.length && index > options.length - 1) {

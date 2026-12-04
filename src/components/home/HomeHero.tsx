@@ -4,15 +4,25 @@ import React, { useState, useEffect } from "react";
 import styled, { keyframes } from "styled-components";
 import Link from "next/link";
 import { useAudio } from "@/context/AudioContext";
-import { playClickTick, playConfirmChime } from "@/utils/audio";
+import {
+  ensureAudioUnlocked,
+  playClickTick,
+  playConfirmChime,
+} from "@/utils/audio";
+import { dispatchForwardScrollEvent } from "@/utils/events";
 
 /* ------------------------------------------------------------------ */
 /*  Animations                                                        */
 /* ------------------------------------------------------------------ */
 
-const pulse = keyframes`
+const pulseDot = keyframes`
   0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.4; transform: scale(0.85); }
+  50% { opacity: 0.45; transform: scale(0.8); }
+`;
+
+const slowSpin = keyframes`
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
 `;
 
 const eqBounce1 = keyframes`
@@ -41,26 +51,36 @@ const HeroWrapper = styled.div`
   flex-direction: column;
   justify-content: center;
   max-width: 620px;
-  padding: 40px 0;
+  padding: 20px 0;
   user-select: none;
   z-index: 10;
 
   @media (max-width: 1024px) {
     max-width: 100%;
-    padding: 24px 0 32px;
+    padding: 18px 0 28px;
   }
 `;
 
 const MetaHeader = styled.div`
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
-  letter-spacing: 0.1em;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
   color: #7a7f8a;
-  margin-bottom: 24px;
+  margin-bottom: 18px;
+  flex-wrap: wrap;
+
+  span.live-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #388ee9;
+    box-shadow: 0 0 8px rgba(56, 142, 233, 0.85);
+    animation: ${pulseDot} 2.2s ease-in-out infinite;
+  }
 
   span.accent {
     color: rgba(255, 255, 255, 0.25);
@@ -69,41 +89,68 @@ const MetaHeader = styled.div`
   @media (max-width: 640px) {
     font-size: 10px;
     gap: 8px;
-    flex-wrap: wrap;
   }
 `;
 
 const MainTitle = styled.h1`
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif;
-  font-size: clamp(34px, 4.2vw, 54px);
+  font-size: clamp(36px, 4.4vw, 56px);
   font-weight: 700;
-  line-height: 1.12;
-  letter-spacing: -0.03em;
-  margin: 0 0 20px;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  margin: 0 0 18px;
   color: #ffffff;
 
   span.name {
     display: block;
     color: #ffffff;
-    margin-bottom: 4px;
+    margin-bottom: 6px;
   }
 
   span.tagline {
     display: block;
-    background: linear-gradient(180deg, #d1d5db 0%, #64748b 100%);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+    font-size: clamp(25px, 2.85vw, 37px);
+    line-height: 1.18;
     font-weight: 600;
+    letter-spacing: -0.025em;
+    color: #94a3b8;
+  }
+`;
+
+const IpodInlineCta = styled.button`
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 2px;
+  margin: 0;
+  background: none;
+  border: none;
+  border-bottom: 2px dashed rgba(56, 142, 233, 0.65);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  color: #60a5fa;
+  transition: color 0.18s ease, border-color 0.18s ease, transform 0.18s ease;
+
+  &:hover {
+    color: #ffffff;
+    border-bottom-color: #388ee9;
+    transform: translateX(3px);
   }
 `;
 
 const NarrativeText = styled.p`
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
   font-size: 15px;
-  line-height: 1.65;
+  line-height: 1.62;
   color: #949ba8;
-  margin: 0 0 32px;
-  max-width: 540px;
+  margin: 0 0 22px;
+  max-width: 550px;
+
+  strong {
+    color: #e2e8f0;
+    font-weight: 600;
+  }
 
   @media (max-width: 640px) {
     font-size: 14px;
@@ -111,26 +158,30 @@ const NarrativeText = styled.p`
 `;
 
 /* ------------------------------------------------------------------ */
-/*  Interactive iPod Guide / Route Selector Pill                      */
+/*  Interactive iPod Guide / Live Track Sync Strip                    */
 /* ------------------------------------------------------------------ */
 
-const SelectorCard = styled.div`
+const SelectorCard = styled.div<{ $pulse?: boolean }>`
   display: flex;
   align-items: center;
   justify-content: space-between;
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 4px;
-  padding: 10px 16px;
-  margin-bottom: 36px;
+  gap: 12px;
+  background: rgba(56, 142, 233, 0.05);
+  border: 1px solid
+    ${({ $pulse }) =>
+      $pulse ? "rgba(56, 142, 233, 0.7)" : "rgba(255, 255, 255, 0.1)"};
+  border-radius: 6px;
+  padding: 10px 14px;
+  margin-bottom: 26px;
   transition: all 0.2s ease;
 
   &:hover {
-    background: rgba(255, 255, 255, 0.04);
-    border-color: rgba(56, 142, 233, 0.35);
+    background: rgba(56, 142, 233, 0.08);
+    border-color: rgba(56, 142, 233, 0.45);
   }
 
   @media (max-width: 640px) {
+    flex-wrap: wrap;
     padding: 10px 12px;
   }
 `;
@@ -140,47 +191,67 @@ const SelectorLeft = styled.div`
   align-items: center;
   gap: 8px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: #7a7f8a;
+  white-space: nowrap;
+`;
 
-  span.dot {
-    width: 5px;
-    height: 5px;
-    border-radius: 50%;
-    background-color: #388ee9;
-  }
+const MiniWheelGlyph = styled.svg`
+  width: 16px;
+  height: 16px;
+  color: #388ee9;
+  animation: ${slowSpin} 8s linear infinite;
 `;
 
 const SelectorCenter = styled(Link)`
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 700;
   letter-spacing: 0.04em;
   color: #f1f5f9;
   text-decoration: none;
   transition: color 0.15s ease;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 
   &:hover {
     color: #388ee9;
   }
 `;
 
-const Keycap = styled.kbd`
+const SpinTriggerBtn = styled.button`
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: 24px;
-  height: 24px;
-  background: rgba(255, 255, 255, 0.06);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 6px;
-  font-size: 11px;
-  font-family: ui-monospace, monospace;
-  color: #94a3b8;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
+  gap: 5px;
+  padding: 4px 10px;
+  background: rgba(56, 142, 233, 0.14);
+  border: 1px solid rgba(56, 142, 233, 0.45);
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #93c5fd;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: all 0.15s ease;
+
+  &:hover {
+    background: #388ee9;
+    border-color: #388ee9;
+    color: #ffffff;
+  }
+
+  &:active {
+    transform: scale(0.97);
+  }
 `;
 
 /* ------------------------------------------------------------------ */
@@ -192,8 +263,8 @@ const StatGrid = styled.div`
   grid-template-columns: repeat(2, 1fr);
   max-width: 440px;
   gap: 24px;
-  margin-bottom: 32px;
-  padding-bottom: 24px;
+  margin-bottom: 24px;
+  padding-bottom: 20px;
   border-bottom: 1px solid rgba(255, 255, 255, 0.08);
 
   @media (max-width: 640px) {
@@ -254,7 +325,7 @@ const AudioDeckBar = styled.div<{ $isPlugged: boolean }>`
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: ${({ $isPlugged }) => ($isPlugged ? "#4ade80" : "#717888")};
-  margin-bottom: 36px;
+  margin-bottom: 24px;
   transition: color 0.3s ease;
 `;
 
@@ -335,36 +406,29 @@ const ModelEtching = styled.span`
 `;
 
 /* ------------------------------------------------------------------ */
-/*  Tracks rotation for guide pill                                    */
+/*  Synced Menu Tracks (matches HomeView order on the iPod screen)    */
 /* ------------------------------------------------------------------ */
 
 const TRACK_LIST = [
-  { id: "projects", label: "01 / PROJECTS — 6 INTERACTIVE CDS", href: "/projects" },
-  { id: "experience", label: "02 / EXPERIENCE — KHWAISHAI & DDITLAB", href: "/experience" },
-  { id: "honors", label: "03 / HONORS — APPLE SSC '26 & 9× WINS", href: "/honors" },
-  { id: "about", label: "04 / ABOUT — STACK, DESIGN & LEADERSHIP", href: "/about" },
-  { id: "contact", label: "05 / CONTACT — BACKPLATE & CONNECT", href: "/contact" },
+  { id: "projects", label: "01 / PROJECTS — 3D SUITCASE DECK", href: "/projects", external: false },
+  { id: "experience", label: "02 / EXPERIENCE — KHWAAISHAI & DDITLAB", href: "/experience", external: false },
+  { id: "honors", label: "03 / HONORS — APPLE SSC '26 & 9× WINS", href: "/honors", external: false },
+  { id: "about", label: "04 / ABOUT — STACK, DESIGN & LEADERSHIP", href: "/about", external: false },
+  { id: "contact", label: "05 / CONTACT — BACKPLATE & CONNECT", href: "/contact", external: false },
+  { id: "resume", label: "06 / RESUME PDF — DOWNLOAD CV", href: "/Vansh-SDE.pdf", external: true },
 ];
 
 interface HomeHeroProps {
   onOpenCommandMenu?: () => void;
+  onTriggerIpod?: () => void;
 }
-
-const ChalkUnderlineSvg = styled.svg`
-  width: 100%;
-  max-width: 340px;
-  height: 10px;
-  margin-top: 6px;
-  margin-bottom: 12px;
-  display: block;
-`;
 
 const TechStackRow = styled.div`
   display: flex;
   align-items: center;
   gap: 7px;
   flex-wrap: wrap;
-  margin-bottom: 24px;
+  margin-bottom: 22px;
 `;
 
 const TechTag = styled.span`
@@ -399,12 +463,12 @@ const CommandTriggerPill = styled.button`
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 6px 14px;
+  padding: 4px 12px;
   background: rgba(56, 142, 233, 0.1);
   border: 1px solid rgba(56, 142, 233, 0.35);
   border-radius: 20px;
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   color: #93c5fd;
   cursor: pointer;
@@ -428,20 +492,30 @@ const CommandTriggerPill = styled.button`
   }
 `;
 
-export default function HomeHero({ onOpenCommandMenu }: HomeHeroProps = {}) {
-  const { isPlugged, isPlaying, currentTrack, togglePlay } = useAudio();
+export default function HomeHero({
+  onOpenCommandMenu,
+  onTriggerIpod,
+}: HomeHeroProps = {}) {
+  const { isPlaying, currentTrack, togglePlay } = useAudio();
   const [copied, setCopied] = useState(false);
   const [trackIndex, setTrackIndex] = useState(0);
+  const [stripPulse, setStripPulse] = useState(false);
 
-  // Cycle through tracks subtly every 4.5s or on arrow keys
+  // Sync live with the iPod's HomeView scroll selection
   useEffect(() => {
-    const timer = setInterval(() => {
-      setTrackIndex((prev) => (prev + 1) % TRACK_LIST.length);
-    }, 4500);
-    return () => clearInterval(timer);
+    const handleIpodSelection = (e: Event) => {
+      const detail = (e as CustomEvent<{ viewId?: string; index?: number }>).detail;
+      if (detail?.viewId === "home" && typeof detail.index === "number") {
+        setTrackIndex(detail.index % TRACK_LIST.length);
+        setStripPulse(true);
+        setTimeout(() => setStripPulse(false), 350);
+      }
+    };
+    window.addEventListener("ipodselection", handleIpodSelection);
+    return () => window.removeEventListener("ipodselection", handleIpodSelection);
   }, []);
 
-  const activeTrack = TRACK_LIST[trackIndex];
+  const activeTrack = TRACK_LIST[trackIndex] ?? TRACK_LIST[0];
 
   const handleCopyEmail = () => {
     navigator.clipboard.writeText("vanshnagpal21@gmail.com");
@@ -450,71 +524,93 @@ export default function HomeHero({ onOpenCommandMenu }: HomeHeroProps = {}) {
     setTimeout(() => setCopied(false), 2200);
   };
 
+  const handleNudgeIpod = () => {
+    ensureAudioUnlocked();
+    onTriggerIpod?.();
+    dispatchForwardScrollEvent(0);
+  };
+
   return (
     <HeroWrapper>
       {/* Monospace Metadata Header */}
       <MetaHeader>
+        <span className="live-dot" aria-hidden="true" />
         <span>DELHI, IN · 28.61° N</span>
         <span className="accent">//</span>
         <span>FULL-STACK · iOS · DESIGN</span>
       </MetaHeader>
 
-      {/* Main Heading Typography */}
+      {/* Main Heading Typography with Clear iPod Invitation */}
       <MainTitle>
-        <span className="name">Vansh Nagpal.</span>
-        <span className="tagline">Engineering tactile software &amp; crisp interfaces.</span>
-        {/* Hand-drawn chalk squiggle underline */}
-        <ChalkUnderlineSvg viewBox="0 0 340 10" fill="none">
-          <path
-            d="M 4 5 Q 85 9 170 4 T 336 6"
-            stroke="rgba(255, 255, 255, 0.45)"
-            strokeWidth="2.5"
-            strokeLinecap="round"
-          />
-        </ChalkUnderlineSvg>
+        <span className="name">This is Vansh.</span>
+        <span className="tagline">
+          To know more about me,{" "}
+          <IpodInlineCta
+            type="button"
+            onClick={handleNudgeIpod}
+            title="Highlight & spin the iPod wheel on the right"
+          >
+            use my iPod →
+          </IpodInlineCta>
+        </span>
       </MainTitle>
 
       {/* Narrative Bio */}
       <NarrativeText>
-        CS undergrad at VIPS-TC crafting native iOS worlds, full-stack products, and Apple-inspired interfaces. Apple Swift Student Challenge 2026 Winner, 9× Hackathon Winner, and previously engineering at KhwaaishAI &amp; DDITLAB.
+        CS undergrad at VIPS-TC engineering native iOS worlds &amp; crisp full-stack software.{" "}
+        <strong>Apple Swift Student Challenge 2026 Winner</strong>, 9× Hackathon Winner, and previously building at KhwaaishAI &amp; DDITLAB.
       </NarrativeText>
 
-      {/* 21st.dev Style Interactive Tech Stack Tags */}
+      {/* Interactive Tech Stack Tags */}
       <TechStackRow>
         <TechTag><span className="icon"></span> Swift &amp; SwiftUI</TechTag>
         <TechTag><span className="icon">▲</span> Next.js 16</TechTag>
         <TechTag><span className="icon">✦</span> TypeScript</TechTag>
-        <TechTag><span className="icon">●</span> iOS Native</TechTag>
-        <TechTag><span className="icon">◆</span> Tailwind &amp; Motion</TechTag>
-        <TechTag><span className="icon">⬡</span> Node.js</TechTag>
+        <TechTag><span className="icon">●</span> SceneKit &amp; 3D</TechTag>
+        <TechTag><span className="icon">◆</span> Node.js</TechTag>
         {onOpenCommandMenu && (
           <CommandTriggerPill
+            type="button"
             onClick={() => {
               playClickTick();
               onOpenCommandMenu();
             }}
             title="Open Command Palette (⌘K)"
           >
-            <span>⌘ Quick Actions</span>
+            <span>⌘ Quick Jump</span>
             <kbd>⌘K</kbd>
           </CommandTriggerPill>
         )}
       </TechStackRow>
 
-      {/* Interactive Guide / Selector Bar */}
-      <SelectorCard>
+      {/* Live Synced iPod Guide / Spin Cue Strip */}
+      <SelectorCard $pulse={stripPulse}>
         <SelectorLeft>
-          <span className="dot" />
-          <span>USE THE IPOD TO EXPLORE &gt;</span>
+          <MiniWheelGlyph viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+            <circle cx="12" cy="12" r="9" strokeOpacity="0.45" />
+            <circle cx="12" cy="12" r="3" fill="currentColor" />
+            <path d="M12 3v3" strokeLinecap="round" />
+          </MiniWheelGlyph>
+          <span>ON IPOD &gt;</span>
         </SelectorLeft>
+
         <SelectorCenter
           href={activeTrack.href}
+          target={activeTrack.external ? "_blank" : undefined}
+          rel={activeTrack.external ? "noopener noreferrer" : undefined}
           onClick={() => playClickTick()}
-          title={`Click to open ${activeTrack.label}`}
+          title={`Open ${activeTrack.label}`}
         >
           {activeTrack.label}
         </SelectorCenter>
-        <Keycap title="Press Enter to launch">↵</Keycap>
+
+        <SpinTriggerBtn
+          type="button"
+          onClick={handleNudgeIpod}
+          title="Click to spin the iPod menu down one item"
+        >
+          <span>Spin ↻</span>
+        </SpinTriggerBtn>
       </SelectorCard>
 
       {/* Stat Grid — 2 Focused Acumen Podiums (Monochrome Hardware Ledger) */}
@@ -579,6 +675,7 @@ export default function HomeHero({ onOpenCommandMenu }: HomeHeroProps = {}) {
             X ↗
           </a>
           <button
+            type="button"
             onClick={handleCopyEmail}
             title="Click to copy email address"
           >

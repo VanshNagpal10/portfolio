@@ -115,7 +115,10 @@ export default function Home() {
 
           {/* Left Column: Creator & Developer Narrative */}
           <HeroColumn>
-            <HomeHero onOpenCommandMenu={() => setCommandMenuOpen(true)} />
+            <HomeHero
+              onOpenCommandMenu={() => setCommandMenuOpen(true)}
+              onTriggerIpod={handleTriggerIpod}
+            />
           </HeroColumn>
 
           {/* Right Column: Physical iPod Classic Studio Only */}
